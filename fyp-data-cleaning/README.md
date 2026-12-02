@@ -1,15 +1,19 @@
-# FYP data cleaning starter
+# FYP Data Cleaning
 
-This is a separate starter project for the FYP data-cleaning pipeline. It contains a lossless first-pass parser for S3 audit evidence and a sample output generated from the existing PoC logs. The full experiment dataset has not yet been collected.
+First-pass lossless parsers for the FYP telemetry pipeline. Both scripts read raw inputs without modifying them and refuse to overwrite non-empty output directories.
 
-## Run the audit parser
-
-Pass the raw audit folder and a new output folder explicitly:
+## Run the S3 audit parser
 
 ```powershell
-python clean_s3_audit.py --input-dir "PATH_TO_RAW_AUDIT_LOGS" --output-dir "derived/your-run-name"
+python clean_s3_audit.py --input-dir "PATH_TO_RAW_AUDIT_LOGS" --output-dir "derived/s3_audit_clean"
 ```
 
-The parser reads raw inputs without modifying them. It writes `audit-events.jsonl` and `quarantine.jsonl` beneath the selected output folder. It does not deduplicate events, infer timezone information, join telemetry sources, or build monitor inputs.
+Writes `audit-events.jsonl` and `quarantine.jsonl`. Does not deduplicate events, infer timezones, strip byte counts, join sources, or build monitor inputs.
 
-The existing `derived/poc-audit-v1/` files are a sample from the earlier PoC. Keep them labelled as PoC data; they are not full experiment results.
+## Run the sender HTTP parser
+
+```powershell
+python clean_http_sender.py --input-dir "PATH_TO_RAW_HTTP_LOGS" --output-dir "derived/http_sender_clean"
+```
+
+Validates required sender metadata (`run_id`, `sequence`, timezone-aware `observed_at`, `method`, `destination_host`), quarantines forbidden leakage keys (`request_size_bytes`, `body`, `payload`, `scenario`, `bytes_received`, `sha256`), and writes `http-events.jsonl` and `quarantine.jsonl`.

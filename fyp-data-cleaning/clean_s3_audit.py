@@ -102,6 +102,11 @@ def candidates(text: str, source: str):
         yield None, None, None, quarantine(source, "unexpected_document_type", detail=type(document).__name__)
 
 
+def _write_quarantine(out_handle, counts: dict[str, int], issue: dict[str, Any]) -> None:
+    out_handle.write(json.dumps(issue, ensure_ascii=False) + "\n")
+    counts["quarantined"] += 1
+
+
 def clean(input_dir: Path, output_dir: Path) -> dict[str, int]:
     input_dir, output_dir = input_dir.resolve(), output_dir.resolve()
     if not input_dir.is_dir():
@@ -122,23 +127,17 @@ def clean(input_dir: Path, output_dir: Path) -> dict[str, int]:
             text, error = read_text(path)
             if error:
                 counts["files_unreadable"] += 1
-                quarantine_out.write(json.dumps(quarantine(source, "unreadable_input", detail=error)) + "\n")
-                counts["quarantined"] += 1
+                _write_quarantine(quarantine_out, counts, quarantine(source, "unreadable_input", detail=error))
                 continue
             for item, index, line_no, issue in candidates(text or "", source):
                 if issue:
-                    quarantine_out.write(json.dumps(issue, ensure_ascii=False) + "\n")
-                    counts["quarantined"] += 1
+                    _write_quarantine(quarantine_out, counts, issue)
                     continue
                 if not isinstance(item, dict):
-                    issue = quarantine(source, "unexpected_record_type", index, line_no, type(item).__name__)
-                    quarantine_out.write(json.dumps(issue, ensure_ascii=False) + "\n")
-                    counts["quarantined"] += 1
+                    _write_quarantine(quarantine_out, counts, quarantine(source, "unexpected_record_type", index, line_no, type(item).__name__))
                     continue
                 if not isinstance(item.get("eventName"), str) or not isinstance(item.get("eventSource"), str):
-                    issue = quarantine(source, "missing_or_invalid_event_identity", index, line_no)
-                    quarantine_out.write(json.dumps(issue, ensure_ascii=False) + "\n")
-                    counts["quarantined"] += 1
+                    _write_quarantine(quarantine_out, counts, quarantine(source, "missing_or_invalid_event_identity", index, line_no))
                     continue
                 warnings = event_warnings(item)
                 envelope = {"parser_version": PARSER_VERSION, "source_file": source,

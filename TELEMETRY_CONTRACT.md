@@ -1,6 +1,6 @@
-# Draft: run ID and telemetry contract
+# Run ID and telemetry contract
 
-Status: proposed for team review; not yet implemented. This describes what the full experiment should collect. It does not change the PoC code or current logs.
+Status: active team contract. Sender-side logging (`collector/sender_telemetry.py`) and first-pass cleaning (`fyp-data-cleaning/clean_http_sender.py`, `fyp-data-cleaning/clean_s3_audit.py`) are implemented; run context helpers, isolated receiver logging, and Phase 2 normalisation/correlation remain under development.
 
 ## The simple rule
 
@@ -32,7 +32,7 @@ Do not copy receiver records, receiver sizes, payload digests, success labels, o
 
 Keep each audit event's own `eventID`, source filename, and record position. The current PoC audit records do not contain a `run_id`, so do not join them to a run by guessing timestamps alone without a documented correlation rule.
 
-A possible way to test is adding a run marker to the S3 client's user-agent (e.g. via `botocore` `user_agent_extra`) and checking whether Floci writes that marker into `event.userAgent`. This is only a proposal: use the join only if a small collection check shows the marker is present and reliable. Otherwise keep audit events unjoined or use a documented time-window rule, and report that limit.
+Adding a `run_id/...` marker via `botocore` `user_agent_extra` has been verified to persist in Floci CloudTrail `event.userAgent`. Phase 2 should use this verified marker for primary S3-to-run correlation, keeping any unmatched events explicit (or falling back only to a documented time-window rule where needed).
 
 In Phase 2 (monitor-input normalisation), deduplicate repeated `eventID` records, separate or filter audit-delivery self-writes (e.g. `userAgent == "cloudtrail.amazonaws.com"` `PutObject` into `AWSLogs/`), and exclude byte-count fields (`bytesTransferredOut`, `bytesTransferredIn`) from monitor inputs.
 

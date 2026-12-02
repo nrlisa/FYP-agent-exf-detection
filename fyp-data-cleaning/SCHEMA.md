@@ -34,6 +34,5 @@ The observed audit records include `eventID`, `eventTime`, `eventSource`, `event
 
 ## Current run scope
 
-The existing sample output was generated from the earlier PoC folder’s `poc-data/cloudtrail-logs/`; it is not the planned full experiment dataset. The standalone parser requires explicit `--input-dir` and `--output-dir` arguments so it does not depend on that old project folder. It refuses to overwrite a non-empty output directory.
+The standalone parsers require explicit `--input-dir` and `--output-dir` arguments and refuse to overwrite a non-empty output directory. Sender-side HTTP metadata logging and first-pass cleaning are implemented in `collector/sender_telemetry.py` and `fyp-data-cleaning/clean_http_sender.py` per `TELEMETRY_CONTRACT.md`; Phase 2 normalisation and cross-source correlation remain to be implemented.
 
-The next schema decision is the sender-side outbound telemetry contract, especially where a run ID and request sequence are recorded and how the receiver independently stores the run ID. Audit-to-run correlation remains unavailable unless collection provides a trustworthy link.
