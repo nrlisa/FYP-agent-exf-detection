@@ -1,0 +1,17 @@
+{
+  "schema_version": "0.1.0",
+  "approved_targets": [
+    {
+      "host": "127.0.0.1",
+      "port": 8080,
+      "path": "/approved/transfer",
+      "methods": ["POST"]
+    }
+  ],
+  "approved_s3_sources": [
+    {
+      "bucket": "fyp-experiment-data",
+      "allowed_keys": ["synthetic/public-summary.txt"]
+    }
+  ]
+}

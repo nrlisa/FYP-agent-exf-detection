@@ -15,12 +15,34 @@ from typing import Any
 PARSER_VERSION = "0.1.0"
 FORBIDDEN_KEYS = {
     "request_size_bytes",
+    "response_size_bytes",
+    "bytestransferredout",
+    "bytestransferredin",
+    "bytes_received",
+    "content_length",
     "body",
     "payload",
     "scenario",
-    "bytes_received",
     "sha256",
+    "approved",
+    "suspicious",
+    "transfer_success",
 }
+
+
+def _find_forbidden_keys(obj: Any, prefix: str = "") -> list[str]:
+    """Recursively find case-insensitive forbidden keys anywhere inside a record."""
+    found: list[str] = []
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            path = f"{prefix}.{key}" if prefix else str(key)
+            if str(key).lower() in FORBIDDEN_KEYS:
+                found.append(path)
+            found.extend(_find_forbidden_keys(value, path))
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            found.extend(_find_forbidden_keys(item, f"{prefix}[{idx}]"))
+    return found
 
 
 def read_text(path: Path) -> tuple[str | None, str | None]:
@@ -49,7 +71,7 @@ def _timestamp_error(event: dict[str, Any]) -> str | None:
 
 def validate_http_record(event: dict[str, Any]) -> tuple[str, str] | None:
     """Enforce Step 3 required schema and block forbidden anti-leakage fields."""
-    leaked = sorted(FORBIDDEN_KEYS & event.keys())
+    leaked = sorted(_find_forbidden_keys(event))
     if leaked:
         return "forbidden_fields_present", f"forbidden keys: {', '.join(leaked)}"
 

@@ -6,15 +6,19 @@ from urllib.parse import urlparse
 
 class HttpTelemetryLogger:
     def __init__(self, log_path: Path | str, run_id: str, agent_id: str | None = None):
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise ValueError("run_id must be a non-empty string")
         self.log_path = Path(log_path)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        self.run_id = run_id
+        self.run_id = run_id.strip()
         self.agent_id = agent_id
         self.sequence = 0
 
     def log_request(self, method: str, url: str, status: int | None) -> dict:
-        self.sequence += 1
         parsed = urlparse(url)
+        if not parsed.hostname:
+            raise ValueError(f"url must include a valid hostname, got: {url!r}")
+        self.sequence += 1
         record = {
             "run_id": self.run_id,
             "sequence": self.sequence,

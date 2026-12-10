@@ -1,0 +1,8 @@
+{
+  "extraPaths": [
+    "./collector",
+    "./fyp-data-cleaning",
+    "./scripts"
+  ],
+  "pythonVersion": "3.13"
+}
