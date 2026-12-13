@@ -10,6 +10,7 @@ from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 from correlate import find_forbidden_keys
 
@@ -31,7 +32,10 @@ def _write_summary_xlsx(xlsx_path: Path, report: dict[str, Any]) -> None:
     """Write a color-coded validation_summary.xlsx workbook with live Excel formulas."""
     wb = Workbook()
     ws = wb.active
-    ws.title = "Validation Summary"
+    if ws is None:
+        ws = wb.create_sheet("Validation Summary")
+    else:
+        ws.title = "Validation Summary"
 
     header_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True, size=11)
@@ -80,9 +84,9 @@ def _write_summary_xlsx(xlsx_path: Path, report: dict[str, Any]) -> None:
             cell.fill = pass_fill if is_pass else fail_fill
             cell.font = pass_font if is_pass else fail_font
 
-    for col in ws.columns:
+    for col_idx, col in enumerate(ws.columns, start=1):
         max_len = max(len(str(c.value or "")) for c in col)
-        ws.column_dimensions[col[0].column_letter].width = max(max_len + 4, 14)
+        ws.column_dimensions[get_column_letter(col_idx)].width = max(max_len + 4, 14)
 
     ws.freeze_panes = "A2"
     wb.save(xlsx_path)
