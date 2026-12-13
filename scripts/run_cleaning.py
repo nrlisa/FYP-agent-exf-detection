@@ -17,9 +17,9 @@ if str(CLEANING_DIR) not in sys.path:
 
 import clean_http_sender
 import clean_s3_audit
-import correlate_and_build_ab
-import normalize_events
-import validate_pipeline
+import correlate
+import normalize
+import validate
 
 
 def _sha256_file(path: Path) -> str:
@@ -63,12 +63,12 @@ def reproduce(
 
     s3_clean_summary = clean_s3_audit.clean(raw_s3_dir, clean_s3_dir)
     http_clean_summary = clean_http_sender.clean(raw_http_dir, clean_http_dir)
-    norm_summary = normalize_events.normalize(
+    norm_summary = normalize.normalize(
         clean_s3_dir / "audit-events.jsonl",
         clean_http_dir / "http-events.jsonl",
         norm_dir,
     )
-    corr_summary = correlate_and_build_ab.correlate_and_build(
+    corr_summary = correlate.correlate_and_build(
         norm_dir / "normalized_s3.jsonl",
         norm_dir / "normalized_http.jsonl",
         policy_path,
@@ -77,17 +77,17 @@ def reproduce(
     )
 
     summary_csv = (
-        (results_base_dir.resolve() / exp_id / "validation_summary.csv")
+        (results_base_dir.resolve() / exp_id / "summary.csv")
         if results_base_dir is not None
-        else (REPO_ROOT / "results" / exp_id / "validation_summary.csv")
+        else (REPO_ROOT / "results" / exp_id / "summary.csv")
     )
-    validation_report = validate_pipeline.validate(exp_dir, summary_csv_path=summary_csv)
+    validation_report = validate.validate(exp_dir, summary_csv_path=summary_csv)
 
     key_outputs = [
         derived_dir / "normalized" / "normalized_s3.jsonl",
         derived_dir / "normalized" / "normalized_http.jsonl",
-        derived_dir / "monitor_inputs" / "cfgA_s3_only.jsonl",
-        derived_dir / "monitor_inputs" / "cfgB_correlated.jsonl",
+        derived_dir / "monitor_inputs" / "config_a.jsonl",
+        derived_dir / "monitor_inputs" / "config_b.jsonl",
         summary_csv,
     ]
     output_sha256 = {

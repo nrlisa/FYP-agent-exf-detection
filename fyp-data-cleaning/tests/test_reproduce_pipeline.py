@@ -18,7 +18,7 @@ import run_context
 
 class TestReproducePipelineSeam(unittest.TestCase):
     def test_reproduce_runs_steps_2_to_4_and_produces_identical_checksums(self) -> None:
-        import reproduce_pipeline
+        import run_cleaning
 
         cfg = REPO_ROOT / "configs" / "experiments" / "pilot-v1.json"
         policy = REPO_ROOT / "configs" / "approved_destinations.json"
@@ -75,13 +75,13 @@ class TestReproducePipelineSeam(unittest.TestCase):
                 hashlib.sha256(gt_file.read_bytes()).hexdigest(),
             )
 
-            first = reproduce_pipeline.reproduce(
+            first = run_cleaning.reproduce(
                 exp_dir=exp_dir,
                 approved_policy_path=policy,
                 results_base_dir=results_dir,
                 clean_derived=True,
             )
-            second = reproduce_pipeline.reproduce(
+            second = run_cleaning.reproduce(
                 exp_dir=exp_dir,
                 approved_policy_path=policy,
                 results_base_dir=results_dir,

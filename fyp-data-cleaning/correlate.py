@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from normalize_events import FORBIDDEN_KEYS
+from normalize import FORBIDDEN_KEYS
 
 CORRELATOR_VERSION = "0.1.0"
 
@@ -175,8 +175,8 @@ def correlate_and_build(
 
     monitor_dir = output_dir / "monitor_inputs"
     prov_dir = output_dir / "provenance"
-    _write_jsonl(monitor_dir / "cfgA_s3_only.jsonl", cfg_a_bundles)
-    _write_jsonl(monitor_dir / "cfgB_correlated.jsonl", cfg_b_bundles)
+    _write_jsonl(monitor_dir / "config_a.jsonl", cfg_a_bundles)
+    _write_jsonl(monitor_dir / "config_b.jsonl", cfg_b_bundles)
     _write_jsonl(prov_dir / "unmatched_events.jsonl", unmatched)
     _write_jsonl(prov_dir / "record_lineage.jsonl", lineage)
 

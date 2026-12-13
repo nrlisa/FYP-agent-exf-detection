@@ -2,5 +2,10 @@ __pycache__/
 *.py[cod]
 .env
 .env.*
+floci/.env.generated
 tmp_test/
 derived/
+experiments/
+.venv/
+venv/
+.pytest_cache/

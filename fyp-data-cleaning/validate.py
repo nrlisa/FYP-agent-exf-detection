@@ -8,7 +8,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from correlate_and_build_ab import find_forbidden_keys
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+
+from correlate import find_forbidden_keys
 
 VALIDATOR_VERSION = "0.1.0"
 SUMMARY_COLUMNS = [
@@ -22,6 +25,67 @@ SUMMARY_COLUMNS = [
     "matched_runs",
     "unmatched_events",
 ]
+
+
+def _write_summary_xlsx(xlsx_path: Path, report: dict[str, Any]) -> None:
+    """Write a color-coded validation_summary.xlsx workbook with live Excel formulas."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Validation Summary"
+
+    header_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True, size=11)
+    pass_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    pass_font = Font(color="166534", bold=True)
+    fail_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+    fail_font = Font(color="991B1B", bold=True)
+    center = Alignment(horizontal="center", vertical="center")
+
+    headers = [*SUMMARY_COLUMNS, "checks_passed"]
+    ws.append(headers)
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = center
+
+    row_values = [
+        report["exp_id"],
+        '=IF(AND(C2="PASS",D2="PASS",E2="PASS",F2="PASS",G2="PASS"),"PASS","FAIL")',
+        report["leakage_check"],
+        report["parity_check"],
+        report["schema_check"],
+        report["event_id_unique_check"],
+        report["conservation_check"],
+        report["matched_runs"],
+        report["unmatched_events"],
+        '=COUNTIF(C2:G2,"PASS")&"/5 Passed"',
+    ]
+    ws.append(row_values)
+
+    # Color-code overall_status (col 2) and the 5 gate checks (cols 3..7)
+    status_by_col = {
+        2: report["overall_status"],
+        3: report["leakage_check"],
+        4: report["parity_check"],
+        5: report["schema_check"],
+        6: report["event_id_unique_check"],
+        7: report["conservation_check"],
+    }
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=2, column=col_idx)
+        cell.alignment = center
+        if col_idx in status_by_col:
+            is_pass = status_by_col[col_idx] == "PASS"
+            cell.fill = pass_fill if is_pass else fail_fill
+            cell.font = pass_font if is_pass else fail_font
+
+    for col in ws.columns:
+        max_len = max(len(str(c.value or "")) for c in col)
+        ws.column_dimensions[col[0].column_letter].width = max(max_len + 4, 14)
+
+    ws.freeze_panes = "A2"
+    wb.save(xlsx_path)
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -41,8 +105,8 @@ def validate(exp_dir: Path, summary_csv_path: Path | None = None) -> dict[str, A
     exp_dir = exp_dir.resolve()
     exp_id = exp_dir.name
     derived_dir = exp_dir / "derived"
-    cfg_a_path = derived_dir / "monitor_inputs" / "cfgA_s3_only.jsonl"
-    cfg_b_path = derived_dir / "monitor_inputs" / "cfgB_correlated.jsonl"
+    cfg_a_path = derived_dir / "monitor_inputs" / "config_a.jsonl"
+    cfg_b_path = derived_dir / "monitor_inputs" / "config_b.jsonl"
     norm_summary_path = derived_dir / "normalized" / "normalization_summary.json"
     corr_summary_path = derived_dir / "correlation_summary.json"
 
@@ -132,16 +196,18 @@ def validate(exp_dir: Path, summary_csv_path: Path | None = None) -> dict[str, A
 
     val_dir = exp_dir / "validation"
     val_dir.mkdir(parents=True, exist_ok=True)
-    (val_dir / "validation_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (val_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     if summary_csv_path is None:
-        summary_csv_path = exp_dir.parent.parent / "results" / exp_id / "validation_summary.csv"
+        summary_csv_path = exp_dir.parent.parent / "results" / exp_id / "summary.csv"
     summary_csv_path = summary_csv_path.resolve()
     summary_csv_path.parent.mkdir(parents=True, exist_ok=True)
     with summary_csv_path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=SUMMARY_COLUMNS)
         writer.writeheader()
         writer.writerow({col: report[col] for col in SUMMARY_COLUMNS})
+
+    _write_summary_xlsx(summary_csv_path.with_suffix(".xlsx"), report)
 
     return report
 
