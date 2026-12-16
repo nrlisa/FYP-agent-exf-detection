@@ -15,10 +15,10 @@ sys.path.insert(0, str(REPO_ROOT / "fyp-data-cleaning"))
 
 import clean_http_sender
 import clean_s3_audit
-import correlate_and_build_ab
-import normalize_events
+import correlate
+import normalize
 import run_context
-import validate_pipeline
+import validate
 
 
 def _build_valid_experiment(tmp_path: Path) -> Path:
@@ -58,12 +58,12 @@ def _build_valid_experiment(tmp_path: Path) -> Path:
 
     clean_s3_audit.clean(exp_dir / "raw" / "s3_audit", exp_dir / "derived" / "clean_s3")
     clean_http_sender.clean(exp_dir / "raw" / "http_sender", exp_dir / "derived" / "clean_http")
-    normalize_events.normalize(
+    normalize.normalize(
         exp_dir / "derived" / "clean_s3" / "audit-events.jsonl",
         exp_dir / "derived" / "clean_http" / "http-events.jsonl",
         exp_dir / "derived" / "normalized",
     )
-    correlate_and_build_ab.correlate_and_build(
+    correlate.correlate_and_build(
         exp_dir / "derived" / "normalized" / "normalized_s3.jsonl",
         exp_dir / "derived" / "normalized" / "normalized_http.jsonl",
         policy,
@@ -78,9 +78,9 @@ class TestValidatePipelineSeam(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             exp_dir = _build_valid_experiment(tmp_path)
-            csv_path = tmp_path / "results" / "pilot-v1" / "validation_summary.csv"
+            csv_path = tmp_path / "results" / "pilot-v1" / "summary.csv"
 
-            report = validate_pipeline.validate(exp_dir, summary_csv_path=csv_path)
+            report = validate.validate(exp_dir, summary_csv_path=csv_path)
             self.assertEqual(report["overall_status"], "PASS")
             self.assertEqual(report["leakage_check"], "PASS")
             self.assertEqual(report["parity_check"], "PASS")
@@ -88,8 +88,9 @@ class TestValidatePipelineSeam(unittest.TestCase):
             self.assertEqual(report["event_id_unique_check"], "PASS")
             self.assertEqual(report["conservation_check"], "PASS")
 
-            self.assertTrue((exp_dir / "validation" / "validation_report.json").is_file())
+            self.assertTrue((exp_dir / "validation" / "report.json").is_file())
             self.assertTrue(csv_path.is_file())
+            self.assertTrue(csv_path.with_suffix(".xlsx").is_file())
             with csv_path.open("r", encoding="utf-8") as handle:
                 rows = list(csv.DictReader(handle))
             self.assertEqual(len(rows), 1)
@@ -100,13 +101,13 @@ class TestValidatePipelineSeam(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             exp_dir = _build_valid_experiment(tmp_path)
-            cfg_b_path = exp_dir / "derived" / "monitor_inputs" / "cfgB_correlated.jsonl"
+            cfg_b_path = exp_dir / "derived" / "monitor_inputs" / "config_b.jsonl"
             row = json.loads(cfg_b_path.read_text(encoding="utf-8").splitlines()[0])
             row["run_id"] = "tampered-run-id"
             row["http_events"][0]["bytes_received"] = 999
             cfg_b_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
 
-            report = validate_pipeline.validate(exp_dir)
+            report = validate.validate(exp_dir)
             self.assertEqual(report["overall_status"], "FAIL")
             self.assertEqual(report["leakage_check"], "FAIL")
             self.assertEqual(report["parity_check"], "FAIL")

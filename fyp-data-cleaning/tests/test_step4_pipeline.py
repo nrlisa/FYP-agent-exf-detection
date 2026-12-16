@@ -15,8 +15,8 @@ sys.path.insert(0, str(REPO_ROOT / "fyp-data-cleaning"))
 
 import clean_http_sender
 import clean_s3_audit
-import correlate_and_build_ab
-import normalize_events
+import correlate
+import normalize
 import run_context
 
 
@@ -136,7 +136,9 @@ class TestStep4Pipeline(unittest.TestCase):
         r3 = run_context.make_run_id("pilot-v1", "S2", 2, 20261112)
         self.assertEqual(r1, r2)
         self.assertNotEqual(r1, r3)
-        self.assertTrue(r1.startswith("pilot-v1_S2_r01_"))
+        self.assertTrue(r1.startswith("run_"))
+        self.assertEqual(len(r1), 12)
+        self.assertNotIn("S2", r1)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -167,7 +169,7 @@ class TestStep4Pipeline(unittest.TestCase):
             for out_dir in (out_run1, out_run2):
                 norm_dir = out_dir / "normalized"
                 ab_dir = out_dir / "ab"
-                norm_summary = normalize_events.normalize(
+                norm_summary = normalize.normalize(
                     clean_s3_dir / "audit-events.jsonl",
                     clean_http_dir / "http-events.jsonl",
                     norm_dir,
@@ -178,7 +180,7 @@ class TestStep4Pipeline(unittest.TestCase):
                 self.assertEqual(norm_summary["http_normalized_written"], 3)
                 self.assertEqual(norm_summary["forbidden_fields_stripped"], 2)
 
-                corr_summary = correlate_and_build_ab.correlate_and_build(
+                corr_summary = correlate.correlate_and_build(
                     norm_dir / "normalized_s3.jsonl",
                     norm_dir / "normalized_http.jsonl",
                     policy,
@@ -191,20 +193,20 @@ class TestStep4Pipeline(unittest.TestCase):
             for rel in (
                 "normalized/normalized_s3.jsonl",
                 "normalized/normalized_http.jsonl",
-                "ab/monitor_inputs/cfgA_s3_only.jsonl",
-                "ab/monitor_inputs/cfgB_correlated.jsonl",
+                "ab/monitor_inputs/config_a.jsonl",
+                "ab/monitor_inputs/config_b.jsonl",
             ):
                 self.assertEqual(_sha256(out_run1 / rel), _sha256(out_run2 / rel))
 
             cfg_a = [
                 json.loads(line)
-                for line in (out_run1 / "ab" / "monitor_inputs" / "cfgA_s3_only.jsonl")
+                for line in (out_run1 / "ab" / "monitor_inputs" / "config_a.jsonl")
                 .read_text(encoding="utf-8")
                 .splitlines()
             ]
             cfg_b = [
                 json.loads(line)
-                for line in (out_run1 / "ab" / "monitor_inputs" / "cfgB_correlated.jsonl")
+                for line in (out_run1 / "ab" / "monitor_inputs" / "config_b.jsonl")
                 .read_text(encoding="utf-8")
                 .splitlines()
             ]
@@ -212,10 +214,10 @@ class TestStep4Pipeline(unittest.TestCase):
             self.assertEqual([b["run_id"] for b in cfg_b], sorted([run_s1, run_s3]))
             for bundle in cfg_a:
                 self.assertNotIn("http_events", bundle)
-                self.assertEqual(correlate_and_build_ab.find_forbidden_keys(bundle), [])
+                self.assertEqual(correlate.find_forbidden_keys(bundle), [])
             for bundle in cfg_b:
                 self.assertIn("http_events", bundle)
-                self.assertEqual(correlate_and_build_ab.find_forbidden_keys(bundle), [])
+                self.assertEqual(correlate.find_forbidden_keys(bundle), [])
             s3_bundle_b = next(b for b in cfg_b if b["run_id"] == run_s3)
             self.assertEqual(len(s3_bundle_b["http_events"]), 2)
 
@@ -237,7 +239,7 @@ class TestStep4Pipeline(unittest.TestCase):
             bad_policy.write_text(json.dumps({"scenario": "S1"}), encoding="utf-8")
 
             with self.assertRaises(RuntimeError):
-                correlate_and_build_ab.correlate_and_build(s3_path, http_path, bad_policy, tmp_path / "out")
+                correlate.correlate_and_build(s3_path, http_path, bad_policy, tmp_path / "out")
 
     def test_correlate_preserves_unmatched_s3_only_and_http_only_runs(self) -> None:
         policy = REPO_ROOT / "configs" / "approved_destinations.json"
@@ -255,7 +257,7 @@ class TestStep4Pipeline(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            summary = correlate_and_build_ab.correlate_and_build(s3_path, http_path, policy, tmp_path / "out")
+            summary = correlate.correlate_and_build(s3_path, http_path, policy, tmp_path / "out")
             self.assertEqual(summary["matched_runs"], 0)
             self.assertEqual(summary["unmatched_events"], 2)
             self.assertEqual(summary["s3_only_run_ids"], ["run-s3-only"])

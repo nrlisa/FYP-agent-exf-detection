@@ -24,12 +24,12 @@ def sha256_file(path: Path) -> str:
 
 
 def make_run_id(exp_id: str, scenario: str, rep: int, seed: int) -> str:
-    """Create a deterministic run_id from experiment ID, scenario, repetition, and seed."""
+    """Create a deterministic, scenario-blind run_id (run_<8-hex>) from run parameters."""
     if rep < 1:
         raise ValueError(f"Repetition must be >= 1, got {rep}")
     token = f"{exp_id}:{scenario}:{rep}:{seed}".encode("utf-8")
     suffix = hashlib.sha256(token).hexdigest()[:8]
-    return f"{exp_id}_{scenario}_r{rep:02d}_{suffix}"
+    return f"run_{suffix}"
 
 
 def _pkg_version(name: str) -> str | None:
