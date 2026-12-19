@@ -1,6 +1,7 @@
 {
   "extraPaths": [
     "./collector",
+    "./floci",
     "./fyp-data-cleaning",
     "./scripts"
   ],

@@ -21,7 +21,7 @@ def read_text(path: Path) -> tuple[str | None, str | None]:
         if payload.startswith(b"\x1f\x8b"):
             payload = gzip.decompress(payload)
         return payload.decode("utf-8-sig"), None
-    except (OSError, EOFError, gzip.BadGzipFile, UnicodeDecodeError) as exc:
+    except (gzip.BadGzipFile, OSError, EOFError, UnicodeDecodeError) as exc:
         return None, f"{type(exc).__name__}: {exc}"
 
 
