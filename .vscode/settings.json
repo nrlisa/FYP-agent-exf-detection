@@ -1,6 +1,7 @@
 {
   "python.analysis.extraPaths": [
     "./collector",
+    "./floci",
     "./fyp-data-cleaning",
     "./scripts"
   ]

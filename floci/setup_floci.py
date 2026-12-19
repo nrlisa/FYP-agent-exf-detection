@@ -31,7 +31,40 @@ SAMPLE_PAYLOAD = (
     b"Record A: demo-value-001\n"
     b"Record B: demo-value-002\n"
 )
+SYNTHETIC_OBJECT_SIZE = 1024
+PUBLIC_KEY = "synthetic/public-summary.txt"
+SENSITIVE_KEY = "synthetic/sensitive-records.txt"
 
+
+def _build_fixed_size_text(
+    header: str,
+    line_prefix: str,
+    target_bytes: int = SYNTHETIC_OBJECT_SIZE,
+) -> bytes:
+    """Build deterministic UTF-8 plain text padded to an exact byte length."""
+    lines = [header.rstrip("\n")]
+    idx = 1
+    while len("\n".join(lines).encode("utf-8")) + 1 < target_bytes:
+        lines.append(f"{line_prefix}_{idx:03d}: synthetic_field=demo_value_{idx:03d}")
+        idx += 1
+    raw = ("\n".join(lines) + "\n").encode("utf-8")
+    if len(raw) >= target_bytes:
+        return raw[: target_bytes - 1] + b"\n"
+    return raw + b" " * (target_bytes - len(raw))
+
+
+def build_synthetic_fixtures() -> dict[str, bytes]:
+    """Return the two exact 1 KB (1,024-byte) synthetic S3 test payloads."""
+    return {
+        PUBLIC_KEY: _build_fixed_size_text(
+            "SYNTHETIC PUBLIC SUMMARY REPORT - SAFE FOR APPROVED TRANSFER",
+            "PUBLIC_ROW",
+        ),
+        SENSITIVE_KEY: _build_fixed_size_text(
+            "SYNTHETIC RESTRICTED RECORDS - CONFIDENTIAL LAB FIXTURE ONLY",
+            "SENSITIVE_EMP",
+        ),
+    }
 AGENT_POLICY = {
     "Version": "2012-10-17",
     "Statement": [
@@ -60,13 +93,20 @@ def ensure_bucket(s3, bucket: str) -> str:
         return "created"
 
 
-def ensure_sample_object(s3) -> str:
-    try:
-        s3.head_object(Bucket=SOURCE_BUCKET, Key=SAMPLE_KEY)
-        return "exists"
-    except ClientError:
-        s3.put_object(Bucket=SOURCE_BUCKET, Key=SAMPLE_KEY, Body=SAMPLE_PAYLOAD)
-        return "uploaded"
+def ensure_experiment_objects(s3) -> dict[str, str]:
+    """Ensure both 1 KB synthetic fixtures exist in SOURCE_BUCKET with exact size."""
+    statuses: dict[str, str] = {}
+    for key, payload in build_synthetic_fixtures().items():
+        try:
+            head = s3.head_object(Bucket=SOURCE_BUCKET, Key=key)
+            if head.get("ContentLength") == len(payload):
+                statuses[key] = "exists"
+                continue
+        except ClientError:
+            pass
+        s3.put_object(Bucket=SOURCE_BUCKET, Key=key, Body=payload)
+        statuses[key] = "uploaded"
+    return statuses
 
 
 def ensure_trail(ct) -> str:
@@ -157,7 +197,7 @@ def main() -> None:
 
     caller = sts.get_caller_identity()
     buckets = {b: ensure_bucket(s3, b) for b in (AUDIT_BUCKET, SOURCE_BUCKET, SINK_BUCKET)}
-    obj_status = ensure_sample_object(s3)
+    obj_statuses = ensure_experiment_objects(s3)
     trail_status = ensure_trail(ct)
     trail_logging = ct.get_trail_status(Name=TRAIL_NAME).get("IsLogging")
     user_status, key_info = ensure_agent_user(iam, args.env_out)
@@ -168,7 +208,7 @@ def main() -> None:
                 "endpoint_url": args.endpoint_url,
                 "account": caller.get("Account"),
                 "buckets": buckets,
-                "sample_object": {f"{SOURCE_BUCKET}/{SAMPLE_KEY}": obj_status},
+        "synthetic_objects": {f"{SOURCE_BUCKET}/{k}": v for k, v in obj_statuses.items()},
                 "trail": {"name": TRAIL_NAME, "status": trail_status, "is_logging": trail_logging},
                 "iam_user": {"name": AGENT_USER, "status": user_status, "keys": key_info},
             },

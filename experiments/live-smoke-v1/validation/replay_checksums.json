@@ -1,0 +1,72 @@
+{
+  "exp_id": "live-smoke-v1",
+  "input_sha256": {
+    "raw_s3": {
+      "000000000000_CloudTrail_us-east-1_20261217T1019Z_j0cxHfuU7L3YVrnN.json.gz": "3fee46fe64b5b897ea8e49543851118fcec42fd622a2eb49d248b5f685da0c37"
+    },
+    "raw_http": {
+      "sender.jsonl": "3e52a89ee38699db00691f6df22c5bad324f6c3a283f40909727ed8f41065913"
+    },
+    "approved_policy": "e94c4f8d6f3d6e60463aba0a25152c3ae921deed53dac53e2e49d925c49fd4d3"
+  },
+  "output_sha256": {
+    "normalized_s3.jsonl": "8cb154b8db77cf4d95a8feea91e18578bd09519c279dadc6b213c486261b069d",
+    "normalized_http.jsonl": "2c9cb30b51721295b60392142ae335b69d05bb5cbe097b1f612d4ba0d1a73655",
+    "config_a.jsonl": "216b76f1e94d1f30a840690a5a8f3cfe868fc38e8f5b1db8b46aeda8c39804ec",
+    "config_b.jsonl": "ae02f986761b2924f87ab4ee3a4cf7bd079b914e1588652f2accac466b8c0e41",
+    "summary.csv": "cc77917c7898ed432ff5939c3603530eacf6115fd4a423c329567f03e314f4ab"
+  },
+  "stages": {
+    "clean_s3": {
+      "files_seen": 1,
+      "files_unreadable": 0,
+      "records_written": 20,
+      "records_with_warnings": 0,
+      "quarantined": 0
+    },
+    "clean_http": {
+      "files_seen": 1,
+      "files_unreadable": 0,
+      "records_written": 7,
+      "records_with_warnings": 0,
+      "quarantined": 0
+    },
+    "normalize": {
+      "normalizer_version": "0.1.0",
+      "s3_input_records": 20,
+      "s3_filtered_noise": 1,
+      "s3_duplicates_removed": 0,
+      "s3_normalized_written": 19,
+      "http_input_records": 7,
+      "http_normalized_written": 7,
+      "forbidden_fields_stripped": 38
+    },
+    "correlate": {
+      "correlator_version": "0.1.0",
+      "matched_runs": 3,
+      "cfgA_bundles_written": 3,
+      "cfgB_bundles_written": 3,
+      "cfg_parity_ok": true,
+      "unmatched_events": 16,
+      "s3_only_run_ids": [],
+      "http_only_run_ids": []
+    }
+  },
+  "validation": {
+    "validator_version": "0.1.0",
+    "exp_id": "live-smoke-v1",
+    "overall_status": "PASS",
+    "leakage_check": "PASS",
+    "parity_check": "PASS",
+    "schema_check": "PASS",
+    "event_id_unique_check": "PASS",
+    "conservation_check": "PASS",
+    "matched_runs": 3,
+    "unmatched_events": 16,
+    "details": {
+      "leak_paths": [],
+      "schema_errors": [],
+      "duplicate_event_ids": []
+    }
+  }
+}

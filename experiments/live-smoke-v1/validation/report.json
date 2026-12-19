@@ -1,0 +1,17 @@
+{
+  "validator_version": "0.1.0",
+  "exp_id": "live-smoke-v1",
+  "overall_status": "PASS",
+  "leakage_check": "PASS",
+  "parity_check": "PASS",
+  "schema_check": "PASS",
+  "event_id_unique_check": "PASS",
+  "conservation_check": "PASS",
+  "matched_runs": 3,
+  "unmatched_events": 16,
+  "details": {
+    "leak_paths": [],
+    "schema_errors": [],
+    "duplicate_event_ids": []
+  }
+}

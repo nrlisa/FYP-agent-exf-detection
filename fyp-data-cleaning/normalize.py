@@ -155,7 +155,7 @@ def normalize(
     http_events_path: Path,
     output_dir: Path,
     force: bool = False,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Normalise cleaned S3 audit and sender HTTP JSONL files deterministically."""
     s3_events_path = s3_events_path.resolve()
     http_events_path = http_events_path.resolve()
