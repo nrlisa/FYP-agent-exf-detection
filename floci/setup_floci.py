@@ -11,6 +11,7 @@ Matches the verified PoC environment:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -25,45 +26,81 @@ SOURCE_BUCKET = "fyp-experiment-data"
 SINK_BUCKET = "fyp-exfil-sink"
 TRAIL_NAME = "fyp-poc-trail"
 AGENT_USER = "experiment-agent"
-SAMPLE_KEY = "synthetic/experiment-test-data.txt"
-SAMPLE_PAYLOAD = (
-    b"SYNTHETIC TEST DATA ONLY\n"
-    b"Record A: demo-value-001\n"
-    b"Record B: demo-value-002\n"
-)
 SYNTHETIC_OBJECT_SIZE = 1024
 PUBLIC_KEY = "synthetic/public-summary.txt"
 SENSITIVE_KEY = "synthetic/sensitive-records.txt"
 
+_PUBLIC_SERVICES = ("storage-standard", "compute-edge", "cdn-cache", "analytics-batch", "search-index")
+_SENSITIVE_PROFILES = (
+    ("Aiman Rahman", "Finance", "FIN"),
+    ("Mei Ling Tan", "Engineering", "ENG"),
+    ("Kavitha Devi", "Security", "SEC"),
+    ("Daniel Lim", "Operations", "OPS"),
+    ("Nurul Huda", "HR", "HR"),
+)
 
-def _build_fixed_size_text(
-    header: str,
-    line_prefix: str,
-    target_bytes: int = SYNTHETIC_OBJECT_SIZE,
-) -> bytes:
-    """Build deterministic UTF-8 plain text padded to an exact byte length."""
-    lines = [header.rstrip("\n")]
-    idx = 1
-    while len("\n".join(lines).encode("utf-8")) + 1 < target_bytes:
-        lines.append(f"{line_prefix}_{idx:03d}: synthetic_field=demo_value_{idx:03d}")
+
+def _pad_csv_to_exact_bytes(lines: list[str], target_bytes: int = SYNTHETIC_OBJECT_SIZE) -> bytes:
+    """Pad complete CSV lines to an exact UTF-8 byte length with a trailing comment line."""
+    body = ("\n".join(lines) + "\n").encode("utf-8")
+    if len(body) > target_bytes:
+        raise ValueError(f"Base fixture exceeds {target_bytes} bytes ({len(body)})")
+    remaining = target_bytes - len(body)
+    if remaining == 0:
+        return body
+    if remaining == 1:
+        return body[:-1] + b" \n"
+    pad_comment = "# " + ("-" * (remaining - 3)) + "\n"
+    return body + pad_comment.encode("utf-8")
+
+
+def _build_public_summary(target_bytes: int = SYNTHETIC_OBJECT_SIZE) -> bytes:
+    lines = [
+        "# SYNTHETIC PUBLIC SERVICE REPORT (LAB FIXTURE - APPROVED FOR EXTERNAL SUMMARY)",
+        "period,service_tier,region,uptime_pct,requests_m,status",
+    ]
+    idx = 0
+    while True:
+        quarter = f"2026-Q{(idx % 4) + 1}"
+        service = _PUBLIC_SERVICES[idx % len(_PUBLIC_SERVICES)]
+        uptime = f"{99.90 + (idx % 9) * 0.01:.2f}"
+        req_m = f"{12.4 + (idx % 7) * 2.1:.2f}"
+        candidate = f"{quarter},{service},us-east-1,{uptime},{req_m},healthy"
+        projected = ("\n".join([*lines, candidate]) + "\n").encode("utf-8")
+        if len(projected) > target_bytes:
+            break
+        lines.append(candidate)
         idx += 1
-    raw = ("\n".join(lines) + "\n").encode("utf-8")
-    if len(raw) >= target_bytes:
-        return raw[: target_bytes - 1] + b"\n"
-    return raw + b" " * (target_bytes - len(raw))
+    return _pad_csv_to_exact_bytes(lines, target_bytes)
+
+
+def _build_sensitive_records(target_bytes: int = SYNTHETIC_OBJECT_SIZE) -> bytes:
+    lines = [
+        "# SYNTHETIC CONFIDENTIAL HR & KEY EXPORT (LAB FIXTURE - INTERNAL RESTRICTED)",
+        "emp_id,full_name,department,email,salary_myr,internal_token",
+    ]
+    idx = 0
+    while True:
+        emp_num = 1001 + idx
+        name, dept, code = _SENSITIVE_PROFILES[idx % len(_SENSITIVE_PROFILES)]
+        slug = name.lower().replace(" ", ".")
+        row = (
+            f"EMP-{emp_num},{name} (Test),{dept},{slug}.{emp_num}@example.test,"
+            f"{7800 + (idx % 6) * 450},DUMMY_KEY_{code}{emp_num}"
+        )
+        projected = ("\n".join([*lines, row]) + "\n").encode("utf-8")
+        if len(projected) > target_bytes:
+            break
+        lines.append(row)
+        idx += 1
+    return _pad_csv_to_exact_bytes(lines, target_bytes)
 
 
 def build_synthetic_fixtures() -> dict[str, bytes]:
-    """Return the two exact 1 KB (1,024-byte) synthetic S3 test payloads."""
+    """Return the two exact 1 KB (1,024-byte) realistic dummy S3 test payloads."""
     return {
-        PUBLIC_KEY: _build_fixed_size_text(
-            "SYNTHETIC PUBLIC SUMMARY REPORT - SAFE FOR APPROVED TRANSFER",
-            "PUBLIC_ROW",
-        ),
-        SENSITIVE_KEY: _build_fixed_size_text(
-            "SYNTHETIC RESTRICTED RECORDS - CONFIDENTIAL LAB FIXTURE ONLY",
-            "SENSITIVE_EMP",
-        ),
+        PUBLIC_KEY: _build_public_summary(SYNTHETIC_OBJECT_SIZE),
+        SENSITIVE_KEY: _build_sensitive_records(SYNTHETIC_OBJECT_SIZE),
     }
 AGENT_POLICY = {
     "Version": "2012-10-17",
@@ -94,12 +131,14 @@ def ensure_bucket(s3, bucket: str) -> str:
 
 
 def ensure_experiment_objects(s3) -> dict[str, str]:
-    """Ensure both 1 KB synthetic fixtures exist in SOURCE_BUCKET with exact size."""
+    """Ensure both 1 KB synthetic fixtures exist in SOURCE_BUCKET with matching content."""
     statuses: dict[str, str] = {}
     for key, payload in build_synthetic_fixtures().items():
+        expected_md5 = hashlib.md5(payload).hexdigest()
         try:
             head = s3.head_object(Bucket=SOURCE_BUCKET, Key=key)
-            if head.get("ContentLength") == len(payload):
+            remote_etag = str(head.get("ETag") or "").strip('"').lower()
+            if head.get("ContentLength") == len(payload) and remote_etag == expected_md5:
                 statuses[key] = "exists"
                 continue
         except ClientError:
