@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import sys
 import unittest
 from pathlib import Path
+from typing import Any
 
 from botocore.exceptions import ClientError
 
@@ -24,11 +26,15 @@ class FakeS3Client:
     def __init__(self, initial: dict[tuple[str, str], bytes] | None = None) -> None:
         self.objects: dict[tuple[str, str], bytes] = dict(initial or {})
 
-    def head_object(self, Bucket: str, Key: str) -> dict[str, int]:
+    def head_object(self, Bucket: str, Key: str) -> dict[str, Any]:
         key = (Bucket, Key)
         if key not in self.objects:
             raise ClientError({"Error": {"Code": "404", "Message": "Not Found"}}, "HeadObject")
-        return {"ContentLength": len(self.objects[key])}
+        data = self.objects[key]
+        return {
+            "ContentLength": len(data),
+            "ETag": f'"{hashlib.md5(data).hexdigest()}"',
+        }
 
     def put_object(self, Bucket: str, Key: str, Body: bytes) -> None:
         self.objects[(Bucket, Key)] = Body
@@ -53,11 +59,16 @@ class TestSetupFlociFixtures(unittest.TestCase):
             fixtures["synthetic/public-summary.txt"],
             fixtures["synthetic/sensitive-records.txt"],
         )
+        self.assertIn(b"@example.test", fixtures["synthetic/sensitive-records.txt"])
+        self.assertIn(b"DUMMY_KEY_", fixtures["synthetic/sensitive-records.txt"])
         self.assertEqual(fixtures, build_synthetic_fixtures())
 
-    def test_ensure_experiment_objects_uploads_missing_and_fixes_wrong_size(self) -> None:
+    def test_ensure_experiment_objects_uploads_missing_wrong_size_and_stale_content(self) -> None:
         fake_s3 = FakeS3Client(
-            initial={(SOURCE_BUCKET, "synthetic/public-summary.txt"): b"stale-short-file"}
+            initial={
+                (SOURCE_BUCKET, "synthetic/public-summary.txt"): b"stale-short-file",
+                (SOURCE_BUCKET, "synthetic/sensitive-records.txt"): b"X" * 1024,
+            }
         )
 
         first = ensure_experiment_objects(fake_s3)
@@ -85,6 +96,7 @@ class TestSetupFlociFixtures(unittest.TestCase):
                 "synthetic/sensitive-records.txt": "exists",
             },
         )
+        self.assertIn(b"@example.test", fake_s3.objects[(SOURCE_BUCKET, "synthetic/sensitive-records.txt")])
 
 
 if __name__ == "__main__":
